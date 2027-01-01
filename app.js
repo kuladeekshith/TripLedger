@@ -2,18 +2,113 @@
 const $=id=>document.getElementById(id);
 const money=p=>new Intl.NumberFormat('en-IN',{style:'currency',currency:'INR',minimumFractionDigits:2,maximumFractionDigits:2}).format(p/100);
 const cats=['Tickets','Food','Transport','Hotel','Shopping','Bills','Other'];
-let data={title:'Our Trip',people:[],expenses:[]}, editing=null, busy=false, requestNumber=0, appliedNumber=0;
+let data={title:'',people:[],expenses:[]}, editing=null, busy=false, requestNumber=0, appliedNumber=0;
+let activeTrip=null, activeName='', pendingName='', authenticated=false, choosing=false;
+const unscoped=new Set(['/api/session','/api/login','/api/trips']);
 function el(tag,cls,text){const n=document.createElement(tag);if(cls)n.className=cls;if(text!==undefined)n.textContent=text;return n;}
 function button(text,cls,fn){const b=el('button',cls,text);b.type='button';b.addEventListener('click',fn);return b;}
 function empty(parent,text){parent.append(el('div','empty',text));}
 function today(){const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');}
-async function api(path,method='GET',body){const options={method,cache:'no-store'};if(method!=='GET'){options.headers={'Content-Type':'application/json'};options.body=JSON.stringify(body||{});}const r=await fetch(path,options);const d=await r.json();if(!r.ok){if(r.status===401)showLogin();throw new Error(d.error||'Request failed');}return d;}
-function showLogin(){$('app').classList.add('hidden');$('login').classList.remove('hidden');}
-function showApp(){$('login').classList.add('hidden');$('app').classList.remove('hidden');}
+async function api(path,method='GET',body){
+  const scoped=!unscoped.has(path), tid=activeTrip;
+  if(scoped&&!tid) throw new Error('Select a trip first.');
+  const options={method,cache:'no-store'};
+  if(method!=='GET'){options.headers={'Content-Type':'application/json'};options.body=JSON.stringify(body||{});}
+  const r=await fetch(scoped?path+'?trip='+encodeURIComponent(tid):path,options);
+  const d=await r.json();
+  if(!r.ok){
+    if(r.status===401){
+      authenticated=false;
+      if((!scoped||tid===activeTrip)&&pendingName) showLogin();
+    }
+    throw new Error(d.error||'Request failed');
+  }
+  return d;
+}
+function showLogin(){
+  $('app').classList.add('hidden');
+  $('chooser').classList.add('hidden');
+  $('login').classList.remove('hidden');
+  $('loginTripName').textContent=pendingName||activeName;
+}
+function showApp(){
+  $('chooser').classList.add('hidden');
+  $('login').classList.add('hidden');
+  $('app').classList.remove('hidden');
+}
+function fillTripName(name){
+  $('tripNameInput').value=name;
+  document.querySelectorAll('[data-trip-name]').forEach(b=>{
+    b.setAttribute('aria-pressed',String(b.dataset.tripName===name));
+  });
+  $('chooseError').textContent='';
+}
+async function loadSavedTrips(){
+  const list=$('savedTripList');
+  list.replaceChildren();
+  $('savedTrips').classList.add('hidden');
+  if(!authenticated) return;
+  try{
+    const result=await api('/api/trips');
+    if($('chooser').classList.contains('hidden')) return;
+    for(const t of result.trips){
+      list.append(button(t.name,'secondary saved-trip',()=>fillTripName(t.name)));
+    }
+    if(result.trips.length) $('savedTrips').classList.remove('hidden');
+  }catch(e){if(authenticated)$('chooseError').textContent=e.message;}
+}
+function showChooser(reloadList=true){
+  requestNumber++;
+  activeTrip=null;
+  activeName='';
+  pendingName='';
+  $('login').classList.add('hidden');
+  $('app').classList.add('hidden');
+  $('chooser').classList.remove('hidden');
+  $('code').value='';
+  $('loginError').textContent='';
+  fillTripName('');
+  $('savedTrips').classList.add('hidden');
+  document.title='Choose your trip · TripLedger';
+  if(reloadList) loadSavedTrips();
+}
+async function openTrip(){
+  const trip=await api('/api/trips','POST',{name:pendingName});
+  activeTrip=trip.id;
+  activeName=pendingName=trip.name;
+  requestNumber++;
+  data={id:trip.id,title:trip.name,people:[],expenses:[]};
+  reset();
+  $('peopleForm').reset();
+  $('search').value='';
+  $('filter').value='';
+  closeTripEditor();
+  $('exportTrip').href='/api/export?trip='+encodeURIComponent(trip.id);
+  $('notice').textContent='';
+  const ok=await refresh();
+  if(!ok) throw new Error('Unable to load this trip. Please try again.');
+  window.scrollTo(0,0);
+}
 let timer;
 function notice(text,error=false){clearTimeout(timer);$('notice').textContent=text;$('notice').className=error?'error':'';timer=setTimeout(()=>{$('notice').textContent='';},5500);}
-async function refresh(){const n=++requestNumber;try{const next=await api('/api/data');if(n<appliedNumber)return;appliedNumber=n;data=next;showApp();render();$('sync').textContent='Last synced '+new Date().toLocaleTimeString([], {hour:'2-digit',minute:'2-digit',second:'2-digit'});}catch(e){$('sync').textContent='Offline / not synced — retrying';if($('app').classList.contains('hidden')&&$('login').classList.contains('hidden')){showApp();notice(e.message,true);}}}
-async function action(fn,message){if(busy)return false;busy=true;try{await fn();await refresh();notice(message);return true;}catch(e){notice(e.message,true);return false;}finally{busy=false;}}
+async function refresh(){
+  const tid=activeTrip,n=++requestNumber;
+  if(!tid)return false;
+  try{
+    const next=await api('/api/data');
+    if(tid!==activeTrip||n<appliedNumber)return false;
+    appliedNumber=n;
+    data=next;
+    activeName=pendingName=next.title;
+    showApp();render();
+    $('sync').textContent='Last synced '+new Date().toLocaleTimeString([], {hour:'2-digit',minute:'2-digit',second:'2-digit'});
+    return true;
+  }catch(e){
+    if(tid===activeTrip)$('sync').textContent='Offline / not synced — retrying';
+    return false;
+  }
+}
+async function action(fn,message){if(busy||!activeTrip)return false;busy=true;try{await fn();await refresh();notice(message);return true;}catch(e){notice(e.message,true);return false;}finally{busy=false;}}
 function render(){const total=data.expenses.reduce((s,e)=>s+e.paise,0),paid=new Map(data.people.map(p=>[p.id,0]));for(const e of data.expenses)paid.set(e.person_id,(paid.get(e.person_id)||0)+e.paise);$('tripTitle').textContent=data.title;document.title=data.title+' · TripLedger';$('total').textContent=money(total);$('countPeople').textContent=data.people.length;$('countExpenses').textContent=data.expenses.length;$('average').textContent=money(data.people.length?Math.round(total/data.people.length):0);
 const names=$('names');names.replaceChildren();for(const p of data.people){const o=el('option');o.value=p.name;names.append(o);}const people=$('peopleList');people.replaceChildren();if(!data.people.length)empty(people,'Add members or record your first payment.');for(const p of data.people){const sum=paid.get(p.id),line=el('div','line'),info=el('div','person-info');info.append(el('strong','',p.name),el('div','sub',data.expenses.filter(e=>e.person_id===p.id).length+' payment(s)'));const right=el('div','money-group');right.append(el('strong','',money(sum)));if(!data.expenses.some(e=>e.person_id===p.id))right.append(button('Remove','secondary small-btn danger',()=>{if(confirm('Remove '+p.name+' from the group?'))action(()=>api('/api/people/'+p.id,'DELETE'),'Member removed.');}));line.append(info,right);people.append(line);}
 const breakdown=$('categories');breakdown.replaceChildren();if(!total)empty(breakdown,'Category totals will appear here.');for(const cat of cats){const sum=data.expenses.filter(e=>e.category===cat).reduce((s,e)=>s+e.paise,0);if(!sum)continue;const line=el('div','cat-line'),head=el('div','cat-head');head.append(el('span','',cat),el('strong','',money(sum)));const p=el('progress','category-progress');p.max=total;p.value=sum;p.setAttribute('aria-label',cat+' share');line.append(head,p);breakdown.append(line);}renderHistory();renderSettlement(total,paid);renderTripDetails();}
@@ -24,9 +119,43 @@ function edit(e){editing=e.id;$('person').value=e.person;$('item').value=e.item;
 $('expenseForm').addEventListener('submit',async ev=>{ev.preventDefault();if(busy)return;const payload={person:$('person').value,item:$('item').value,category:$('category').value,amount:$('amount').value,day:$('day').value,notes:$('notes').value},id=editing;$('save').disabled=true;const ok=await action(()=>api('/api/expenses'+(id?'/'+id:''),id?'PUT':'POST',payload),id?'Expense updated.':'Expense saved.');$('save').disabled=false;if(ok)reset();});
 $('cancel').addEventListener('click',reset);$('peopleForm').addEventListener('submit',async ev=>{ev.preventDefault();if(await action(()=>api('/api/people','POST',{name:$('newPerson').value}),'Member added.'))$('newPerson').value='';});
 $('rename').addEventListener('click',()=>{const t=prompt('Trip name',data.title);if(t!==null&&t.trim())action(()=>api('/api/title','POST',{title:t}),'Trip renamed.');});
-$('share').addEventListener('click',async()=>{try{await navigator.clipboard.writeText(location.origin+'/');notice('Link copied.');}catch(e){prompt('Copy this link. If it says localhost, use the server’s Wi-Fi IP instead.',location.origin+'/');}});
+$('share').addEventListener('click',async()=>{try{await navigator.clipboard.writeText(location.origin+'/');notice('Link copied. Tell your friends to select '+data.title+'.');}catch(e){prompt('Copy this link. If it says localhost, use the server’s Wi-Fi IP instead.',location.origin+'/');}});
 $('search').addEventListener('input',renderHistory);$('filter').addEventListener('change',renderHistory);
-$('loginForm').addEventListener('submit',async ev=>{ev.preventDefault();try{await api('/api/login','POST',{code:$('code').value});$('code').value='';$('loginError').textContent='';await refresh();}catch(e){$('loginError').textContent=e.message;}});
+document.querySelectorAll('[data-trip-name]').forEach(b=>b.addEventListener('click',()=>fillTripName(b.dataset.tripName)));
+$('tripNameInput').addEventListener('input',()=>{document.querySelectorAll('[data-trip-name]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.tripName===$('tripNameInput').value.trim())));});
+$('chooseForm').addEventListener('submit',async ev=>{
+  ev.preventDefault();
+  if(choosing||busy)return;
+  const name=$('tripNameInput').value.trim();
+  if(!name){$('chooseError').textContent='Enter a trip name.';return;}
+  pendingName=name;
+  choosing=true;$('chooseSave').disabled=true;$('chooseError').textContent='';
+  try{
+    const session=await api('/api/session');authenticated=session.authenticated;
+    if(authenticated)await openTrip();else showLogin();
+  }catch(e){
+    if($('login').classList.contains('hidden')) $('chooseError').textContent=e.message;
+    else $('loginError').textContent=e.message;
+  }finally{choosing=false;$('chooseSave').disabled=false;}
+});
+$('loginForm').addEventListener('submit',async ev=>{
+  ev.preventDefault();
+  if(choosing)return;
+  choosing=true;$('loginSubmit').disabled=true;$('loginError').textContent='';
+  try{
+    await api('/api/login','POST',{code:$('code').value});
+    authenticated=true;
+    $('code').value='';
+    await openTrip();
+  }catch(e){$('loginError').textContent=e.message;}
+  finally{choosing=false;$('loginSubmit').disabled=false;}
+});
+$('changeSelection').addEventListener('click',()=>{if(!choosing)showChooser();});
+$('switchTrip').addEventListener('click',()=>{
+  if(busy||choosing)return;
+  if((tripEditing||editing!==null||$('person').value||$('item').value||$('amount').value||$('newPerson').value)&&!confirm('Switch trips and discard unsaved changes?'))return;
+  showChooser();
+});
 const tripFields = [
   ['destination','tripDestination','Destination'],
   ['start_date','tripStart','Departure date'],
@@ -99,4 +228,9 @@ $('tripForm').addEventListener('submit',async ev=>{
     $('cancelTrip').disabled=false;
   }
 });
-reset();(async()=>{try{const s=await api('/api/session');if(s.authenticated)await refresh();else showLogin();}catch(e){showApp();notice('Cannot connect to server. Check the link and server.',true);}})();setInterval(()=>{if(!busy&&!$('app').classList.contains('hidden'))refresh();},5000);
+reset();showChooser(false);
+(async()=>{
+  try{const s=await api('/api/session');authenticated=s.authenticated;if(!$('chooser').classList.contains('hidden'))await loadSavedTrips();}
+  catch(e){$('chooseError').textContent='Cannot connect to the server. Please try again.';}
+})();
+setInterval(()=>{if(!busy&&!choosing&&activeTrip&&!$('app').classList.contains('hidden'))refresh();},5000);

@@ -1,7 +1,32 @@
 <!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="theme-color" content="#123c36"><title>TripLedger · Shared expenses</title><link rel="stylesheet" href="/style.css"><script defer src="/app.js"></script></head><body>
 <header class="top"><div class="wrap top-inner"><a class="brand" href="/"><span class="mark">↗</span> TripLedger</a><span class="top-note">SHARED TRIP EXPENSES</span></div></header>
-<main class="wrap"><div id="login" class="panel hidden"><h1>Join the trip</h1><p>Enter the shared access code from the trip organiser.</p><form id="loginForm"><label>Access code<input type="password" id="code" required autocomplete="current-password"></label><button>Open trip</button></form><p id="loginError" class="error" role="alert"></p></div>
-<div id="app" class="hidden"><section class="intro"><div><div class="eyebrow">YOUR TRIP · LIVE LEDGER</div><h1 id="tripTitle">Our Trip</h1><p>Track who paid, what it cost, and settle up together.</p></div><div class="actions"><button class="secondary" id="rename">Rename trip</button><button class="secondary" id="share">Copy link</button><a class="button secondary" href="/api/export">Export CSV</a></div></section>
+<main class="wrap">
+<section id="chooser" class="panel journey-gate">
+  <h1>Choose your trip</h1>
+  <p>Open an existing trip or name a new one. Each trip keeps its own expenses, people and itinerary.</p>
+  <div id="tripSuggestions" class="trip-options">
+    <button type="button" class="trip-option" data-trip-name="Tirumala"><span>Tirumala</span><small>Train &amp; temple trip</small></button>
+    <button type="button" class="trip-option" data-trip-name="Sabarimala"><span>Sabarimala</span><small>Next pilgrimage</small></button>
+  </div>
+  <form id="chooseForm">
+    <label>Trip name<input id="tripNameInput" placeholder="e.g. Sabarimala" required maxlength="80" autocomplete="off"></label>
+    <button id="chooseSave" type="submit">Save &amp; continue</button>
+  </form>
+  <div id="savedTrips" class="hidden">
+    <h2>Saved trips</h2>
+    <div id="savedTripList" class="saved-trip-list"></div>
+  </div>
+  <p id="chooseError" class="trip-error" role="alert"></p>
+</section>
+<section id="login" class="panel hidden journey-gate">
+  <button type="button" class="secondary back-button" id="changeSelection">← Choose another trip</button>
+  <h1>Join your trip</h1>
+  <div class="selected-trip"><span>Selected trip</span><strong id="loginTripName"></strong></div>
+  <p>Enter the shared access code to open or create this trip.</p>
+  <form id="loginForm"><label>Access code<input type="password" id="code" required autocomplete="current-password"></label><button id="loginSubmit">Open trip</button></form>
+  <p id="loginError" class="trip-error" role="alert"></p>
+</section>
+<div id="app" class="hidden"><section class="intro"><div><div class="eyebrow">YOUR TRIP · LIVE LEDGER</div><h1 id="tripTitle">Our Trip</h1><p>Track who paid, what it cost, and settle up together.</p></div><div class="actions"><button type="button" id="switchTrip">Switch trip</button><button class="secondary" id="rename">Rename trip</button><button class="secondary" id="share">Copy link</button><a class="button secondary" id="exportTrip" href="/api/export">Export CSV</a></div></section>
 <div id="notice" role="status" aria-live="polite"></div><section class="stats"><article class="stat main-stat"><span>Total spent</span><strong id="total">₹0</strong><small>All recorded payments</small></article><article class="stat"><span>People</span><strong id="countPeople">0</strong><small>Trip members</small></article><article class="stat"><span>Expenses</span><strong id="countExpenses">0</strong><small>Recorded items</small></article><article class="stat"><span>Average share</span><strong id="average">₹0</strong><small>Equal split</small></article></section>
 <section class="panel trip-details" id="tripDetails">
   <div class="section-head">
