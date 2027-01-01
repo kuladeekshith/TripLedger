@@ -14,6 +14,16 @@ PORT = int(os.environ.get('PORT', '8000'))
 CODE = os.environ.get('TRIP_ACCESS_CODE', '')
 SESSION = secrets.token_urlsafe(32)
 CATEGORIES = ('Tickets','Food','Transport','Hotel','Shopping','Bills','Other')
+TRIP_FIELDS = {
+    'destination': ('Destination', 120),
+    'start_date': ('Departure date', 10),
+    'end_date': ('Return date', 10),
+    'meeting_point': ('Meeting point', 160),
+    'transport': ('Travel arrangements', 250),
+    'accommodation': ('Accommodation', 250),
+    'itinerary': ('Itinerary', 1500),
+    'notes': ('Trip notes', 800),
+}
 
 def connect():
     con = sqlite3.connect(DB, timeout=10)
@@ -57,13 +67,35 @@ def expense_data(c, d):
     notes=clean(d.get('notes',''),'Notes',300,False)
     return person(c,name),cat,item,paise,day,notes
 
+def trip_record(c):
+    row = c.execute("SELECT value FROM settings WHERE key='trip_details'").fetchone()
+    return json.loads(row['value']) if row else {'version': '', 'details': {}}
+
+def validate_trip_details(d):
+    details = {key: clean(d.get(key, ''), label, limit, False)
+               for key, (label, limit) in TRIP_FIELDS.items()}
+    for key in ('start_date', 'end_date'):
+        value = details[key]
+        if value:
+            try:
+                parsed = date.fromisoformat(value)
+                if parsed.isoformat() != value:
+                    raise ValueError()
+            except ValueError:
+                raise ValueError(TRIP_FIELDS[key][0] + ' must be a valid date.')
+    if details['start_date'] and details['end_date'] and details['end_date'] < details['start_date']:
+        raise ValueError('Return date cannot be before departure date.')
+    return details
+
 def snapshot():
     with connect() as c:
         c.execute('BEGIN')
         title=c.execute("SELECT value FROM settings WHERE key='title'").fetchone()[0]
         people=[dict(r) for r in c.execute('SELECT id,name FROM people ORDER BY name COLLATE NOCASE')]
         expenses=[dict(r) for r in c.execute('SELECT e.id,p.name AS person,e.person_id,e.category,e.item,e.paise,e.day,e.notes FROM expenses e JOIN people p ON p.id=e.person_id ORDER BY e.day DESC,e.id DESC')]
-    return {'title':title,'people':people,'expenses':expenses}
+        trip = trip_record(c)
+    return {'title':title,'people':people,'expenses':expenses,
+            'trip_details':trip['details'],'trip_version':trip['version']}
 
 class Handler(BaseHTTPRequestHandler):
     def send(self, status, data, mime='application/json; charset=utf-8', headers=None):
@@ -120,6 +152,13 @@ class Handler(BaseHTTPRequestHandler):
             with connect() as c:
                 if path=='/api/people' and method=='POST': person(c,clean(d.get('name',''),'Name',80))
                 elif path=='/api/title' and method=='POST': c.execute("UPDATE settings SET value=? WHERE key='title'",(clean(d.get('title',''),'Trip name',80),))
+                elif path=='/api/trip-details' and method=='POST':
+                    details = validate_trip_details(d)
+                    c.execute('BEGIN IMMEDIATE')
+                    if d.get('version') != trip_record(c)['version']:
+                        return self.send(409, {'error':'Trip details changed on another device. Cancel this edit and reopen to see the latest details.'})
+                    record = json.dumps({'version': secrets.token_hex(16), 'details': details}, ensure_ascii=False)
+                    c.execute("INSERT INTO settings(key,value) VALUES('trip_details',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value", (record,))
                 elif path=='/api/expenses' and method=='POST': c.execute('INSERT INTO expenses(person_id,category,item,paise,day,notes) VALUES(?,?,?,?,?,?)',expense_data(c,d))
                 elif path.startswith('/api/expenses/') and method in ('PUT','DELETE'):
                     id=int(path.rsplit('/',1)[1])

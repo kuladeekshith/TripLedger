@@ -3,6 +3,27 @@
 <main class="wrap"><div id="login" class="panel hidden"><h1>Join the trip</h1><p>Enter the shared access code from the trip organiser.</p><form id="loginForm"><label>Access code<input type="password" id="code" required autocomplete="current-password"></label><button>Open trip</button></form><p id="loginError" class="error" role="alert"></p></div>
 <div id="app" class="hidden"><section class="intro"><div><div class="eyebrow">YOUR TRIP · LIVE LEDGER</div><h1 id="tripTitle">Our Trip</h1><p>Track who paid, what it cost, and settle up together.</p></div><div class="actions"><button class="secondary" id="rename">Rename trip</button><button class="secondary" id="share">Copy link</button><a class="button secondary" href="/api/export">Export CSV</a></div></section>
 <div id="notice" role="status" aria-live="polite"></div><section class="stats"><article class="stat main-stat"><span>Total spent</span><strong id="total">₹0</strong><small>All recorded payments</small></article><article class="stat"><span>People</span><strong id="countPeople">0</strong><small>Trip members</small></article><article class="stat"><span>Expenses</span><strong id="countExpenses">0</strong><small>Recorded items</small></article><article class="stat"><span>Average share</span><strong id="average">₹0</strong><small>Equal split</small></article></section>
+<section class="panel trip-details" id="tripDetails">
+  <div class="section-head">
+    <h2>Trip details</h2>
+    <button type="button" class="secondary" id="editTrip">Add details</button>
+  </div>
+  <div id="tripSummary" class="trip-summary"></div>
+  <form id="tripForm" class="hidden">
+    <div class="trip-form-grid">
+      <label>Destination<input id="tripDestination" maxlength="120" placeholder="e.g. Tirumala"></label>
+      <label>Meeting point<input id="tripMeeting" maxlength="160" placeholder="Where to meet"></label>
+      <label>Departure date<input id="tripStart" type="date"></label>
+      <label>Return date<input id="tripEnd" type="date"></label>
+      <label>Travel arrangements<textarea id="tripTransport" rows="2" maxlength="250" placeholder="Train, bus, flight or car details"></textarea></label>
+      <label>Accommodation<textarea id="tripAccommodation" rows="2" maxlength="250" placeholder="Hotel or place to stay"></textarea></label>
+    </div>
+    <label>Day-wise itinerary<textarea id="tripItinerary" rows="5" maxlength="1500" placeholder="Day 1 — Activities and timings&#10;Day 2 — Activities and timings"></textarea></label>
+    <label>Trip notes<textarea id="tripNotes" rows="3" maxlength="800" placeholder="Important reminders or group information"></textarea></label>
+    <div class="trip-form-actions"><button id="saveTrip" type="submit">Save trip details</button><button id="cancelTrip" type="button" class="secondary">Cancel</button></div>
+    <p id="tripError" role="alert" class="trip-error"></p>
+  </form>
+</section>
 <div class="layout"><section class="panel entry"><div class="section-head"><div><div class="eyebrow">ADD PAYMENT</div><h2 id="formTitle">New expense</h2></div><span class="tag">INR ₹</span></div><form id="expenseForm"><label>Paid by<input id="person" list="names" placeholder="e.g. Deekshith" required maxlength="80"><datalist id="names"></datalist></label><label>Item / description<input id="item" required maxlength="120" placeholder="e.g. Train tickets"></label><div class="two"><label>Category<select id="category"><option>Tickets</option><option>Food</option><option>Transport</option><option>Hotel</option><option>Shopping</option><option>Bills</option><option>Other</option></select></label><label>Amount (₹)<input id="amount" type="number" min="0.01" max="10000000" step="0.01" inputmode="decimal" required placeholder="0.00"></label></div><label>Date<input id="day" type="date" required></label><label>Notes (optional)<textarea id="notes" maxlength="300" rows="2" placeholder="Any extra details"></textarea></label><button type="submit" id="save">+ Save expense</button><button type="button" class="secondary hidden" id="cancel">Cancel edit</button></form></section>
 <div class="side"><section class="panel"><div class="section-head"><div><div class="eyebrow">GROUP</div><h2>Who paid what</h2></div></div><form id="peopleForm" class="inline-form"><input id="newPerson" required maxlength="80" placeholder="Add a trip member" aria-label="New trip member"><button>Add</button></form><div id="peopleList" class="rows"></div></section><section class="panel"><div class="eyebrow">BREAKDOWN</div><h2>By category</h2><div id="categories" class="rows"></div></section></div></div>
 <section class="panel history"><div class="section-head history-head"><div><div class="eyebrow">ACTIVITY</div><h2>Expense history</h2></div><div class="filters"><input id="search" placeholder="Search expenses" aria-label="Search expenses"><select id="filter" aria-label="Filter category"><option value="">All categories</option><option>Tickets</option><option>Food</option><option>Transport</option><option>Hotel</option><option>Shopping</option><option>Bills</option><option>Other</option></select></div></div><div id="history"></div></section>
