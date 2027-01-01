@@ -213,6 +213,8 @@ class Handler(BaseHTTPRequestHandler):
                 name,key=trip_name(d.get('name',''))
                 with connect() as c:
                     c.execute('BEGIN IMMEDIATE')
+                    if d.get('create_only') is True and c.execute('SELECT 1 FROM trips WHERE name_key=?',(key,)).fetchone():
+                        return self.send(409,{'error':'A trip with this name already exists. Open it using Switch trip, or enter a different name.'})
                     c.execute('INSERT OR IGNORE INTO trips(name,name_key,version) VALUES(?,?,?)',(name,key,secrets.token_hex(16)))
                     trip=dict(c.execute('SELECT id,name FROM trips WHERE name_key=?',(key,)).fetchone())
                 return self.send(200,trip)

@@ -26,8 +26,18 @@
   <form id="loginForm"><label>Access code<input type="password" id="code" required autocomplete="current-password"></label><button id="loginSubmit">Open trip</button></form>
   <p id="loginError" class="trip-error" role="alert"></p>
 </section>
-<div id="app" class="hidden"><section class="intro"><div><div class="eyebrow">YOUR TRIP · LIVE LEDGER</div><h1 id="tripTitle">Our Trip</h1><p>Track who paid, what it cost, and settle up together.</p></div><div class="actions"><button type="button" id="switchTrip">Switch trip</button><button class="secondary" id="rename">Rename trip</button><button class="secondary" id="share">Copy link</button><a class="button secondary" id="exportTrip" href="/api/export">Export CSV</a></div></section>
-<div id="notice" role="status" aria-live="polite"></div><section class="stats"><article class="stat main-stat"><span>Total spent</span><strong id="total">₹0</strong><small>All recorded payments</small></article><article class="stat"><span>People</span><strong id="countPeople">0</strong><small>Trip members</small></article><article class="stat"><span>Expenses</span><strong id="countExpenses">0</strong><small>Recorded items</small></article><article class="stat"><span>Average share</span><strong id="average">₹0</strong><small>Equal split</small></article></section>
+<div id="app" class="hidden"><section class="intro"><div><div class="eyebrow">YOUR TRIP · LIVE LEDGER</div><h1 id="tripTitle">Our Trip</h1><p>Track who paid, what it cost, and settle up together.</p></div><div class="actions"><button type="button" id="newTripButton" aria-expanded="false" aria-controls="newTripPanel">+ New trip</button><button type="button" class="secondary" id="switchTrip">Switch trip</button><button class="secondary" id="rename">Rename trip</button><button class="secondary" id="share">Copy link</button><a class="button secondary" id="exportTrip" href="/api/export">Export CSV</a></div></section>
+<div id="notice" role="status" aria-live="polite"></div>
+<section id="newTripPanel" class="panel hidden new-trip-panel" aria-labelledby="newTripHeading">
+  <h2 id="newTripHeading">Create a new trip</h2>
+  <p>Your new trip starts with a separate, empty expense ledger. Existing trips will not change.</p>
+  <form id="newTripForm">
+    <label>New trip name<input id="newTripName" required maxlength="80" placeholder="e.g. Goa trip" autocomplete="off"></label>
+    <div class="new-trip-actions"><button type="submit" id="newTripSave">Save trip</button><button type="button" id="newTripCancel" class="secondary">Cancel</button></div>
+    <p id="newTripError" class="trip-error" role="alert"></p>
+  </form>
+</section>
+<section class="stats"><article class="stat main-stat"><span>Total spent</span><strong id="total">₹0</strong><small>All recorded payments</small></article><article class="stat"><span>People</span><strong id="countPeople">0</strong><small>Trip members</small></article><article class="stat"><span>Expenses</span><strong id="countExpenses">0</strong><small>Recorded items</small></article><article class="stat"><span>Average share</span><strong id="average">₹0</strong><small>Equal split</small></article></section>
 <section class="panel trip-details" id="tripDetails">
   <div class="section-head">
     <h2>Trip details</h2>

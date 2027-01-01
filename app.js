@@ -3,14 +3,14 @@ const $=id=>document.getElementById(id);
 const money=p=>new Intl.NumberFormat('en-IN',{style:'currency',currency:'INR',minimumFractionDigits:2,maximumFractionDigits:2}).format(p/100);
 const cats=['Tickets','Food','Transport','Hotel','Shopping','Bills','Other'];
 let data={title:'',people:[],expenses:[]}, editing=null, busy=false, requestNumber=0, appliedNumber=0;
-let activeTrip=null, activeName='', pendingName='', authenticated=false, choosing=false;
+let activeTrip=null, activeName='', pendingName='', authenticated=false, choosing=false, pendingCreateOnly=false;
 const unscoped=new Set(['/api/session','/api/login','/api/trips']);
 function el(tag,cls,text){const n=document.createElement(tag);if(cls)n.className=cls;if(text!==undefined)n.textContent=text;return n;}
 function button(text,cls,fn){const b=el('button',cls,text);b.type='button';b.addEventListener('click',fn);return b;}
 function empty(parent,text){parent.append(el('div','empty',text));}
 function today(){const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');}
-async function api(path,method='GET',body){
-  const scoped=!unscoped.has(path), tid=activeTrip;
+async function api(path,method='GET',body,tripOverride=activeTrip){
+  const scoped=!unscoped.has(path), tid=tripOverride;
   if(scoped&&!tid) throw new Error('Select a trip first.');
   const options={method,cache:'no-store'};
   if(method!=='GET'){options.headers={'Content-Type':'application/json'};options.body=JSON.stringify(body||{});}
@@ -62,6 +62,8 @@ function showChooser(reloadList=true){
   activeTrip=null;
   activeName='';
   pendingName='';
+  pendingCreateOnly=false;
+  closeNewTripEditor();
   $('login').classList.add('hidden');
   $('app').classList.add('hidden');
   $('chooser').classList.remove('hidden');
@@ -72,21 +74,27 @@ function showChooser(reloadList=true){
   document.title='Choose your trip · TripLedger';
   if(reloadList) loadSavedTrips();
 }
-async function openTrip(){
-  const trip=await api('/api/trips','POST',{name:pendingName});
+async function openTrip(createOnly=false){
+  const name=pendingName;
+  const trip=await api('/api/trips','POST',{name,create_only:createOnly});
+  // Load the destination before changing the active ledger. A network failure
+  // must never leave old expenses displayed with a new trip ID.
+  const next=await api('/api/data','GET',undefined,trip.id);
   activeTrip=trip.id;
-  activeName=pendingName=trip.name;
-  requestNumber++;
-  data={id:trip.id,title:trip.name,people:[],expenses:[]};
+  activeName=pendingName=next.title;
+  pendingCreateOnly=false;
+  appliedNumber=++requestNumber;
+  data=next;
   reset();
   $('peopleForm').reset();
   $('search').value='';
   $('filter').value='';
   closeTripEditor();
+  closeNewTripEditor();
   $('exportTrip').href='/api/export?trip='+encodeURIComponent(trip.id);
   $('notice').textContent='';
-  const ok=await refresh();
-  if(!ok) throw new Error('Unable to load this trip. Please try again.');
+  showApp();render();
+  $('sync').textContent='Last synced '+new Date().toLocaleTimeString([], {hour:'2-digit',minute:'2-digit',second:'2-digit'});
   window.scrollTo(0,0);
 }
 let timer;
@@ -96,7 +104,7 @@ async function refresh(){
   if(!tid)return false;
   try{
     const next=await api('/api/data');
-    if(tid!==activeTrip||n<appliedNumber)return false;
+    if(tid!==activeTrip||n<appliedNumber||choosing)return false;
     appliedNumber=n;
     data=next;
     activeName=pendingName=next.title;
@@ -129,6 +137,7 @@ $('chooseForm').addEventListener('submit',async ev=>{
   const name=$('tripNameInput').value.trim();
   if(!name){$('chooseError').textContent='Enter a trip name.';return;}
   pendingName=name;
+  pendingCreateOnly=false;
   choosing=true;$('chooseSave').disabled=true;$('chooseError').textContent='';
   try{
     const session=await api('/api/session');authenticated=session.authenticated;
@@ -146,15 +155,63 @@ $('loginForm').addEventListener('submit',async ev=>{
     await api('/api/login','POST',{code:$('code').value});
     authenticated=true;
     $('code').value='';
-    await openTrip();
+    await openTrip(pendingCreateOnly);
   }catch(e){$('loginError').textContent=e.message;}
   finally{choosing=false;$('loginSubmit').disabled=false;}
 });
 $('changeSelection').addEventListener('click',()=>{if(!choosing)showChooser();});
 $('switchTrip').addEventListener('click',()=>{
   if(busy||choosing)return;
-  if((tripEditing||editing!==null||$('person').value||$('item').value||$('amount').value||$('newPerson').value)&&!confirm('Switch trips and discard unsaved changes?'))return;
+  if((hasUnsavedTripWork()||$('newTripName').value.trim())&&!confirm('Switch trips and discard unsaved changes?'))return;
   showChooser();
+});
+function hasUnsavedTripWork(){
+  return tripEditing||editing!==null||$('person').value.trim()||$('item').value.trim()||$('amount').value||$('notes').value.trim()||$('newPerson').value.trim();
+}
+function closeNewTripEditor(){
+  $('newTripPanel').classList.add('hidden');
+  $('newTripButton').setAttribute('aria-expanded','false');
+  $('newTripForm').reset();
+  $('newTripError').textContent='';
+}
+$('newTripButton').addEventListener('click',()=>{
+  if(busy||choosing)return;
+  if(!$('newTripPanel').classList.contains('hidden')){$('newTripName').focus();return;}
+  $('newTripPanel').classList.remove('hidden');
+  $('newTripButton').setAttribute('aria-expanded','true');
+  $('newTripName').focus();
+});
+$('newTripCancel').addEventListener('click',()=>{
+  if(!choosing){closeNewTripEditor();$('newTripButton').focus();}
+});
+$('newTripForm').addEventListener('submit',async ev=>{
+  ev.preventDefault();
+  if(busy||choosing||!activeTrip)return;
+  const name=$('newTripName').value.trim();
+  if(!name){$('newTripError').textContent='Enter a trip name.';return;}
+  if(hasUnsavedTripWork()&&!confirm('Create a new trip and discard unsaved changes in the current trip?'))return;
+  pendingName=name;
+  pendingCreateOnly=true;
+  choosing=true;
+  $('newTripSave').disabled=true;
+  $('newTripCancel').disabled=true;
+  $('newTripError').textContent='';
+  try{
+    await openTrip(true);
+    notice('New trip created. Add trip details or record your first expense.');
+  }catch(e){
+    if(!$('login').classList.contains('hidden')){
+      $('loginError').textContent='Your session expired. Enter the access code to continue.';
+    }else{
+      pendingName=activeName;
+      pendingCreateOnly=false;
+      $('newTripError').textContent=e.message;
+    }
+  }finally{
+    choosing=false;
+    $('newTripSave').disabled=false;
+    $('newTripCancel').disabled=false;
+  }
 });
 const tripFields = [
   ['destination','tripDestination','Destination'],
