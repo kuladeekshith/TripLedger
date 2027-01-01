@@ -4,18 +4,12 @@
 <section id="chooser" class="panel journey-gate">
   <h1>Choose your trip</h1>
   <p>Open an existing trip or name a new one. Each trip keeps its own expenses, people and itinerary.</p>
-  <div id="tripSuggestions" class="trip-options">
-    <button type="button" class="trip-option" data-trip-name="Tirumala"><span>Tirumala</span><small>Train &amp; temple trip</small></button>
-    <button type="button" class="trip-option" data-trip-name="Sabarimala"><span>Sabarimala</span><small>Next pilgrimage</small></button>
-  </div>
+  <div id="tripSuggestions" class="trip-options" aria-label="Trip cards"></div>
+  <p class="trip-card-hint" id="tripCardHint">Enter any saved trip name to unlock its ledger.</p>
   <form id="chooseForm">
     <label>Trip name<input id="tripNameInput" placeholder="e.g. Sabarimala" required maxlength="80" autocomplete="off"></label>
     <button id="chooseSave" type="submit">Save &amp; continue</button>
   </form>
-  <div id="savedTrips" class="hidden">
-    <h2>Saved trips</h2>
-    <div id="savedTripList" class="saved-trip-list"></div>
-  </div>
   <p id="chooseError" class="trip-error" role="alert"></p>
 </section>
 <section id="login" class="panel hidden journey-gate">

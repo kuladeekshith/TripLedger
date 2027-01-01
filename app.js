@@ -43,19 +43,50 @@ function fillTripName(name){
   });
   $('chooseError').textContent='';
 }
+const featuredTrips=[{name:'Tirumala'},{name:'Sabarimala'}];
+function tripCardSubtitle(name){
+  const key=name.trim().toLowerCase();
+  if(key==='tirumala')return 'Train & temple trip';
+  if(key==='sabarimala')return 'Next pilgrimage';
+  return 'Saved trip';
+}
+function renderTripCards(trips){
+  const grid=$('tripSuggestions'),selected=$('tripNameInput').value.trim();
+  grid.replaceChildren();
+  for(const t of trips){
+    if(typeof t.name!=='string'||!t.name.trim())continue;
+    const card=button('','trip-option',()=>fillTripName(t.name));
+    card.dataset.tripName=t.name;
+    card.setAttribute('aria-pressed',String(selected===t.name));
+    card.append(el('span','',t.name),el('small','',tripCardSubtitle(t.name)));
+    grid.append(card);
+  }
+  const newCard=button('','trip-option trip-option-new',()=>{
+    fillTripName('');
+    $('tripNameInput').focus();
+  });
+  newCard.append(el('span','','+ New trip'),el('small','','Create a trip'));
+  grid.append(newCard);
+}
 async function loadSavedTrips(){
-  const list=$('savedTripList');
-  list.replaceChildren();
-  $('savedTrips').classList.add('hidden');
-  if(!authenticated) return;
+  if(!authenticated){
+    renderTripCards(featuredTrips);
+    $('tripCardHint').classList.remove('hidden');
+    return;
+  }
   try{
     const result=await api('/api/trips');
-    if($('chooser').classList.contains('hidden')) return;
-    for(const t of result.trips){
-      list.append(button(t.name,'secondary saved-trip',()=>fillTripName(t.name)));
-    }
-    if(result.trips.length) $('savedTrips').classList.remove('hidden');
-  }catch(e){if(authenticated)$('chooseError').textContent=e.message;}
+    if($('chooser').classList.contains('hidden'))return;
+    // The database is the source of truth. Show every saved trip in the
+    // same grid, with no second list or duplicate featured cards.
+    renderTripCards(result.trips);
+    $('tripCardHint').classList.add('hidden');
+  }catch(e){
+    if($('chooser').classList.contains('hidden'))return;
+    renderTripCards(featuredTrips);
+    $('tripCardHint').classList.remove('hidden');
+    if(authenticated)$('chooseError').textContent='Could not load saved trips. You can still enter a trip name.';
+  }
 }
 function showChooser(reloadList=true){
   requestNumber++;
@@ -70,7 +101,8 @@ function showChooser(reloadList=true){
   $('code').value='';
   $('loginError').textContent='';
   fillTripName('');
-  $('savedTrips').classList.add('hidden');
+  renderTripCards(authenticated?[]:featuredTrips);
+  $('tripCardHint').classList.toggle('hidden',authenticated);
   document.title='Choose your trip · TripLedger';
   if(reloadList) loadSavedTrips();
 }
@@ -129,7 +161,6 @@ $('cancel').addEventListener('click',reset);$('peopleForm').addEventListener('su
 $('rename').addEventListener('click',()=>{const t=prompt('Trip name',data.title);if(t!==null&&t.trim())action(()=>api('/api/title','POST',{title:t}),'Trip renamed.');});
 $('share').addEventListener('click',async()=>{try{await navigator.clipboard.writeText(location.origin+'/');notice('Link copied. Tell your friends to select '+data.title+'.');}catch(e){prompt('Copy this link. If it says localhost, use the server’s Wi-Fi IP instead.',location.origin+'/');}});
 $('search').addEventListener('input',renderHistory);$('filter').addEventListener('change',renderHistory);
-document.querySelectorAll('[data-trip-name]').forEach(b=>b.addEventListener('click',()=>fillTripName(b.dataset.tripName)));
 $('tripNameInput').addEventListener('input',()=>{document.querySelectorAll('[data-trip-name]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.tripName===$('tripNameInput').value.trim())));});
 $('chooseForm').addEventListener('submit',async ev=>{
   ev.preventDefault();
